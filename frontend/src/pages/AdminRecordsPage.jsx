@@ -136,7 +136,7 @@ const configs = {
     ],
   },
   staff: {
-    title: 'Staff & User Directory',
+    title: 'Customer Care Staff Management',
     description: 'Manage support staff accounts and review ticket workload.',
     list: getAdminStaff,
     detail: getAdminStaffDetail,

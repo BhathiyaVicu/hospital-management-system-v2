@@ -15,7 +15,7 @@ const navigation = [
     ['Clinical specialties', '/admin/specialties', 'medical_services'],
   ] },
   { section: 'Team & security', links: [
-    ['Staff', '/admin/staff', 'badge'],
+    ['Customer Care Staff', '/admin/staff', 'badge'],
     ['Receptionists', '/admin/receptionists', 'support_agent'],
     ['Admin Management', '/admin/admins', 'admin_panel_settings'],
     ['Support & inquiries', '/admin/support', 'forum'],
