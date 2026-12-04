@@ -19,17 +19,23 @@ import staffSupportRoutes from './routes/staffSupportRoutes.js';
 import supportRoutes from './routes/supportRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 
+// Builds and configures the Express app. Env and healthCheck are injectable for tests.
 export function createApp({ env = getEnv(), healthCheck = () => supabaseAdmin.from('users').select('id').limit(1) } = {}) {
   const app = express();
+
+  // 1. Base security and parsing middleware.
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors(corsOptions(env)));
   app.use(express.json({ limit: '32kb' }));
+
+  // 2. Make the resolved env available to every request.
   app.use((req, res, next) => {
     req.env = env;
     next();
   });
 
+  // 3. Health check — pings the database to confirm connectivity.
   app.get('/api/health', async (req, res) => {
     try {
       const result = await healthCheck();
@@ -40,6 +46,7 @@ export function createApp({ env = getEnv(), healthCheck = () => supabaseAdmin.fr
     }
   });
 
+  // 4. Mount feature route groups.
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/patients', patientRoutes);
@@ -51,6 +58,8 @@ export function createApp({ env = getEnv(), healthCheck = () => supabaseAdmin.fr
   app.use('/api/support', supportRoutes);
   app.use('/api/staff/support', staffSupportRoutes);
   app.use('/api/notifications', notificationRoutes);
+
+  // 5. Appointments get an extra rate limit (30 requests per hour per client).
   app.use(
     '/api/appointments',
     rateLimit({
@@ -62,8 +71,11 @@ export function createApp({ env = getEnv(), healthCheck = () => supabaseAdmin.fr
     }),
     appointmentRoutes,
   );
+
+  // 6. Catch unmatched /api routes, then run the global error handler.
   app.use('/api', notFoundHandler);
   app.use(errorHandler);
+
   return app;
 }
 

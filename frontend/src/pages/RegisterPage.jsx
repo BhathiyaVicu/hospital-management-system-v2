@@ -73,9 +73,8 @@ export default function RegisterPage() {
         password: form.password,
       };
       await registerUser(payload);
-      navigate('/login', {
-        replace: true,
-        state: { message: 'Registration successful! Please check your email. Click the link to verify and be logged in automatically.' },
+      navigate('/login', { 
+        state: { message: 'Registration successful! You can now log in.' } 
       });
     } catch (error) {
       setMessage(error.message || 'Registration failed.');
@@ -162,7 +161,7 @@ export default function RegisterPage() {
                     name="email"
                     value={form.email}
                     onChange={handleChange}
-                    placeholder="sarah.jenkins@example.com"
+                    placeholder="sarahjenkins@gmail.com"
                     className="w-full rounded-xl border border-slate-200 bg-surface-container-lowest py-2.5 sm:py-3 pl-3 pr-10 text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
                     required
                   />

@@ -130,15 +130,25 @@ export default function DoctorAppointmentsPage() {
           <p className="py-10 text-center text-on-surface-variant">Loading appointments...</p>
         ) : appointments.length ? (
           <div className="space-y-3">
-            {appointments.map((item) => (
-              <article key={item.id} className="flex flex-col gap-4 rounded-xl border border-slate-200 p-4 transition hover:border-slate-300 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                        {appointments.map((item) => (
+              <article key={item.id} className={`flex flex-col gap-4 rounded-xl border p-4 transition sm:flex-row sm:items-center sm:justify-between ${
+                item.status === 'cancelled' ? 'border-red-100 bg-red-50/50' : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
+              }`}>
                 <div className="min-w-0 grid gap-1">
                   <div className="flex items-center gap-2">
                     <p className="font-semibold text-on-surface text-lg">{item.patientName}</p>
-                    <span className="inline-flex rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                      {item.workflowStatus.replaceAll('_', ' ')}
-                    </span>
+                    
+                    {item.status === 'cancelled' ? (
+                      <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-red-700">
+                        Cancelled
+                      </span>
+                    ) : (
+                      <span className="inline-flex rounded-full bg-surface-container px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        {item.workflowStatus.replaceAll('_', ' ')}
+                      </span>
+                    )}
                   </div>
+                  
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-on-surface-variant">
                     <span className="flex items-center gap-1">
                       <span className="material-symbols-outlined text-[16px]">calendar_month</span>
@@ -156,13 +166,20 @@ export default function DoctorAppointmentsPage() {
                     )}
                   </div>
                 </div>
-                <button 
-                  type="button" 
-                  onClick={() => openAppointment(item)} 
-                  className="shrink-0 rounded-lg bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary/20"
-                >
-                  Open Record
-                </button>
+                
+                {item.status !== 'cancelled' ? (
+                  <button 
+                    type="button" 
+                    onClick={() => openAppointment(item)} 
+                    className="shrink-0 rounded-lg bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary/20"
+                  >
+                    Open Record
+                  </button>
+                ) : (
+                  <span className="shrink-0 text-sm font-medium text-red-600 italic">
+                    Patient cancelled this visit.
+                  </span>
+                )}
               </article>
             ))}
           </div>

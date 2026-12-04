@@ -185,8 +185,8 @@ export default function AppointmentDetailsPage() {
             <p className="mt-2 text-sm leading-relaxed text-on-surface-variant">This will cancel your scheduled visit with {appointment.doctor_name} on {formatDate(appointment.scheduled_start, appointment.time_zone)}. Appointments can be cancelled until their scheduled start time.</p>
             {message && <p role="alert" className="mt-3 text-sm text-error">{message}</p>}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={() => setDialogOpen(false)} disabled={cancelling} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-on-surface disabled:opacity-60">Keep Appointment</button>
-              <button type="button" onClick={handleCancel} disabled={cancelling} className="rounded-lg bg-error px-4 py-2.5 text-sm font-semibold text-on-error disabled:opacity-60">{cancelling ? 'Cancelling...' : 'Confirm Cancellation'}</button>
+              <button type="button" onClick={() => setDialogOpen(false)} disabled={cancelling} className="rounded-lg border border-slate-400 px-4 py-2.5 text-sm font-semibold text-on-surface disabled:opacity-60">Keep Appointment</button>
+              <button type="button" onClick={handleCancel} disabled={cancelling} className="rounded-lg bg-error px-4 py-2.5 text-sm font-semibold text-on-error bg-red-200 border border-red-600 hover:bg-red-100 disabled:opacity-60">{cancelling ? 'Cancelling...' : 'Confirm Cancellation'}</button>
             </div>
           </section>
         </div>
