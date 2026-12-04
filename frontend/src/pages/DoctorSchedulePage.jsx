@@ -36,13 +36,14 @@ function formatTime(value) {
 }
 
 function formatDate(value, options = { day: 'numeric', month: 'long', year: 'numeric' }) {
+  if (!value) return '';
   return dateFromKey(value).toLocaleDateString(undefined, options);
 }
 
 function getDayIndicators(day) {
   return {
-    hasAvailability: Boolean(day?.slots.some((slot) => slot.enabled)),
-    hasBookings: Boolean(day?.slots.some((slot) => slot.booked)),
+    hasAvailability: Boolean(day?.slots?.some((slot) => slot.enabled)),
+    hasBookings: Boolean(day?.slots?.some((slot) => slot.booked)),
   };
 }
 
@@ -55,11 +56,9 @@ function emptyEditor(day) {
       ...slot,
       selected: slot.enabled || slot.booked,
     })),
-    generated: Boolean(day?.slots?.length),
   };
 }
 
-// Build slots from start/end/duration. Pure function — no state.
 function buildSlots(startTime, endTime, durationMinutes, existingDay, selectedDate, localToday) {
   if (!startTime || !endTime || endTime <= startTime) return [];
   const duration = Number(durationMinutes);
@@ -115,68 +114,61 @@ export function DoctorScheduleCalendar({ adminDoctorId, doctorName }) {
       return () => { active = false; };
     }
     setLoading(true);
-    const request = isAdmin
-      ? getAdminDoctorCalendar(adminDoctorId, { from: monthStart, to: monthEnd })
-      : getDoctorScheduleCalendar({ from: monthStart, to: monthEnd });
-    request
-      .then(({ data }) => {
+    setError('');
+    
+    // API Fetch
+    const fetchCalendar = async () => {
+      try {
+        const response = isAdmin
+          ? await getAdminDoctorCalendar(adminDoctorId, { from: monthStart, to: monthEnd })
+          : await getDoctorScheduleCalendar({ from: monthStart, to: monthEnd });
+          
         if (!active) return;
+        
+        // Ensure data structure is safe
+        const data = response?.data || {};
+        if (!Array.isArray(data.days)) {
+          throw new Error('The availability calendar response was invalid.');
+        }
+        
         setCalendar(data);
         const preferred = preferredDate.current;
         preferredDate.current = '';
-        const dateToSelect = data.days.some((day) => day.date === preferred && day.date >= day.localToday)
-          ? preferred
-          : '';
-        setSelectedDate(dateToSelect);
-        setEditor(emptyEditor(dateToSelect ? data.days.find((day) => day.date === dateToSelect) : null));
-      })
-      .catch((requestError) => {
+        
+        const dateToSelect = data.days.find((day) => day.date === preferred && day.date >= day.localToday);
+        if (dateToSelect) {
+          setSelectedDate(dateToSelect.date);
+          setEditor(emptyEditor(dateToSelect));
+        } else {
+          setSelectedDate('');
+          setEditor(emptyEditor(null));
+        }
+      } catch (err) {
         if (!active) return;
-        setError(requestError.message || 'Unable to load the availability calendar.');
+        setError(err.message || 'Unable to load the calendar.');
         setCalendar(null);
-        setSelectedDate('');
-        setEditor(emptyEditor(null));
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
+      }
     };
+
+    fetchCalendar();
+
+    return () => { active = false; };
   }, [adminDoctorId, isAdmin, monthStart, monthEnd, refreshVersion]);
 
-  const daysByDate = useMemo(
-    () => new Map((calendar?.days || []).map((day) => [day.date, day])),
-    [calendar],
-  );
+  const daysByDate = useMemo(() => {
+    return new Map((calendar?.days || []).map((day) => [day.date, day]));
+  }, [calendar]);
+
   const selectedDay = daysByDate.get(selectedDate);
-  const localToday = calendar?.days[0]?.localToday || browserToday;
+  const localToday = calendar?.days?.[0]?.localToday || browserToday;
 
   const calendarCells = useMemo(() => {
     const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     return [...Array(firstWeekday).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
   }, [month]);
-
-  // Whenever hours or duration change AND a date is selected, rebuild the slots
-  // automatically so the Save button is always usable without an extra click.
-  useEffect(() => {
-    if (!selectedDate) return;
-    const nextSlots = buildSlots(
-      editor.startTime,
-      editor.endTime,
-      editor.slotDurationMinutes,
-      selectedDay,
-      selectedDate,
-      localToday,
-    );
-    setEditor((current) => ({
-      ...current,
-      slots: nextSlots,
-      generated: nextSlots.length > 0,
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor.startTime, editor.endTime, editor.slotDurationMinutes, selectedDate]);
 
   const changeMonth = (amount) => {
     setNotice('');
@@ -188,11 +180,31 @@ export function DoctorScheduleCalendar({ adminDoctorId, doctorName }) {
     setMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1));
   };
 
-  const selectDate = (date) => {
+    const selectDate = (date) => {
     const day = daysByDate.get(date);
     if (date < (day?.localToday || localToday)) return;
+    
     setSelectedDate(date);
-    setEditor(emptyEditor(day));
+    
+    // If the day already has saved slots, load them. 
+    // If it's a brand new day, auto-generate the default 09:00-17:00 slots.
+    if (day?.slots?.length > 0) {
+      setEditor(emptyEditor(day));
+    } else {
+      const defaultStart = day?.startTime || '09:00';
+      const defaultEnd = day?.endTime || '17:00';
+      const defaultDuration = day?.slotDurationMinutes || 30;
+      
+      const generatedSlots = buildSlots(defaultStart, defaultEnd, defaultDuration, day, date, localToday);
+      
+      setEditor({
+        startTime: defaultStart,
+        endTime: defaultEnd,
+        slotDurationMinutes: defaultDuration,
+        slots: generatedSlots,
+      });
+    }
+    
     setNotice('');
     setError('');
   };
@@ -205,7 +217,19 @@ export function DoctorScheduleCalendar({ adminDoctorId, doctorName }) {
   };
 
   const updateHours = (key, value) => {
-    setEditor((current) => ({ ...current, [key]: value }));
+    setEditor((current) => {
+      const next = { ...current, [key]: value };
+      if (!selectedDate) return next;
+      const slots = buildSlots(
+        next.startTime,
+        next.endTime,
+        next.slotDurationMinutes,
+        selectedDay,
+        selectedDate,
+        localToday,
+      );
+      return { ...next, slots };
+    });
     setError('');
     setNotice('');
   };
@@ -229,7 +253,7 @@ export function DoctorScheduleCalendar({ adminDoctorId, doctorName }) {
     setNotice('');
   };
 
-  const saveChanges = async () => {
+    const saveChanges = async () => {
     if (!selectedDate) {
       setError('Select a date first.');
       return;
@@ -240,47 +264,42 @@ export function DoctorScheduleCalendar({ adminDoctorId, doctorName }) {
     }
 
     const payload = {
-      startTime: editor.startTime,
-      endTime: editor.endTime,
+      startTime: editor.startTime.slice(0, 5),
+      endTime: editor.endTime.slice(0, 5),
       slotDurationMinutes: Number(editor.slotDurationMinutes),
       slots: editor.slots.map((slot) => ({
-        startTime: slot.time,
-        endTime: slot.endTime,
-        isAvailable: slot.selected || slot.booked,
+        startTime: slot.time.slice(0, 5),
+        endTime: slot.endTime.slice(0, 5),
+        isAvailable: Boolean(slot.selected),
       })),
     };
-
-    console.log('[saveDoctorDateSchedule] date =', selectedDate, 'payload =', payload);
 
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Save request timed out. Check the backend.')), 15000),
-      );
       const request = isAdmin
         ? saveAdminDoctorDateSchedule(adminDoctorId, selectedDate, payload)
         : saveDoctorDateSchedule(selectedDate, payload);
-      await Promise.race([request, timeout]);
+        
+      await request;
       setNotice('Availability saved. Patient booking has been updated.');
       preferredDate.current = selectedDate;
       setRefreshVersion((version) => version + 1);
     } catch (requestError) {
-      console.error('[saveDoctorDateSchedule] failed:', requestError);
       setError(requestError.message || 'Unable to save availability changes.');
     } finally {
       setSaving(false);
     }
   };
-
   const selectedSlotCount = editor.slots.filter((slot) => slot.selected && !slot.isPast).length;
   const bookedSlotCount = editor.slots.filter((slot) => slot.booked).length;
+  
   const metrics = [
-    ['Available slots', calendar?.summary.availableSlots ?? '—', 'event_available'],
-    ['Booked slots', calendar?.summary.bookedSlots ?? '—', 'event_busy'],
-    ['Upcoming working days', calendar?.summary.upcomingWorkingDays ?? '—', 'calendar_month'],
-    ['Next available date', calendar?.summary.nextAvailableDate ? formatDate(calendar.summary.nextAvailableDate, { day: 'numeric', month: 'short' }) : 'None', 'schedule'],
+    ['Available slots', calendar?.summary?.availableSlots ?? '—', 'event_available'],
+    ['Booked slots', calendar?.summary?.bookedSlots ?? '—', 'event_busy'],
+    ['Upcoming working days', calendar?.summary?.upcomingWorkingDays ?? '—', 'calendar_month'],
+    ['Next available date', calendar?.summary?.nextAvailableDate ? formatDate(calendar.summary.nextAvailableDate, { day: 'numeric', month: 'short' }) : 'None', 'schedule'],
   ];
 
   const content = (
